@@ -3,6 +3,7 @@ import 'package:window_manager/window_manager.dart';
 import 'package:provider/provider.dart';
 
 import '../page/setting/settings_provider.dart';
+import '../window/full_screen_notifier.dart';
 import '../utils/pixel_snap.dart';
 import '../window/app_window.dart';
 
@@ -73,6 +74,18 @@ class AppWindowTitleBar extends StatelessWidget {
                     }
                   },
                   hoverColor: const Color.fromRGBO(144, 202, 249, 1),
+                ),
+                const SizedBox(width: 2),
+                Consumer<FullScreenNotifier>(
+                  builder: (context, fs, _) {
+                    return _WindowButton(
+                      icon: fs.isFullScreen
+                          ? Icons.fullscreen_exit_rounded
+                          : Icons.fullscreen_rounded,
+                      onPressed: fs.toggle,
+                      hoverColor: const Color.fromRGBO(144, 202, 249, 1),
+                    );
+                  },
                 ),
                 const SizedBox(width: 2),
                 _WindowButton(

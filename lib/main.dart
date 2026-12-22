@@ -49,6 +49,7 @@ import 'page/statistics_page/statistics_manager.dart';
 import 'layout/navigation_notifier.dart';
 import 'services/license_service.dart';
 import 'window/app_window.dart';
+import 'window/full_screen_notifier.dart';
 import 'window/linux_window_helper.dart';
 import 'window/single_instance.dart';
 
@@ -75,6 +76,8 @@ void main() async {
   // 初始化窗口
   final windowState = WindowStateManager(AppWindow.instance);
   _windowState = windowState;
+  // 全屏状态通知源：与注册进 MultiProvider 的必须是同一个实例
+  final fullScreenNotifier = FullScreenNotifier();
   final initialSize = await windowState.loadWindowSize();
   final initialPosition = await windowState.loadWindowPosition();
 
@@ -129,7 +132,13 @@ void main() async {
 
     //  添加监听器 保存窗口大小
     windowState.window = window;
-    window.addListener(windowState.onWindowEvent);
+    window.addListener((event) async {
+      await windowState.onWindowEvent(event);
+      if (event is WindowEnteredFullScreenEvent ||
+          event is WindowExitedFullScreenEvent) {
+        fullScreenNotifier.notifyChanged();
+      }
+    });
 
     if (Platform.isLinux) {
       // cnativeapi 0.6.2 在 Linux CSD 隐藏标题栏后会延迟决策 shadow gutter（约 300ms），
@@ -171,6 +180,7 @@ void main() async {
         ),
         ChangeNotifierProvider<StatisticsManager>.value(value: statsManager),
         ChangeNotifierProvider(create: (_) => NavigationNotifier()),
+        ChangeNotifierProvider.value(value: fullScreenNotifier),
       ],
       child: const MyApp(),
     ),
