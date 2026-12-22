@@ -2013,7 +2013,7 @@ class PlaylistContentNotifier extends ChangeNotifier {
     // 如果是基于文件夹的播放列表，先完成扫描再执行后续操作
     // 避免 _scanFoldersAndAddSongs 与 _loadCurrentPlaylistSongs 并发竞争
     if (folderPaths != null && folderPaths.isNotEmpty) {
-      await _scanFoldersAndAddSongs(folderPaths);
+      await _scanFoldersAndAddSongs(playlist);
     }
 
     await _savePlaylists();
@@ -2075,21 +2075,64 @@ class PlaylistContentNotifier extends ChangeNotifier {
     return map;
   }
 
-  // 扫描文件夹并添加歌曲
-  Future<void> _scanFoldersAndAddSongs(List<String> folderPaths) async {
-    if (_selectedIndex < 0 || _selectedIndex >= _playlists.length) return;
+  // --- 扫描排除目录 ---
+  static const _globalExcludedDirNamesKey = 'global_excluded_dir_names';
+  Future<Set<String>>? _globalExcludedDirNamesFuture;
 
-    final playlist = _playlists[_selectedIndex];
-    if (!playlist.isFolderBased) return;
+  // 懒加载全局排除目录名，首次调用后缓存
+  Future<Set<String>> _getGlobalExcludedDirNames() {
+    return _globalExcludedDirNamesFuture ??= _loadGlobalExcludedDirNames();
+  }
 
-    _isLoadingSongs = true;
-    notifyListeners();
+  Future<Set<String>> _loadGlobalExcludedDirNames() async {
+    final prefs = await SharedPreferences.getInstance();
+    final names = prefs.getStringList(_globalExcludedDirNamesKey);
+    if (names == null) return <String>{};
+    return names
+        .map((name) => name.trim().toLowerCase())
+        .where((name) => name.isNotEmpty)
+        .toSet();
+  }
 
-    try {
-      final Set<String> songPaths = <String>{};
+  // 判断文件是否位于被排除的目录下（按目录名匹配，不限层级，根目录本身不参与）
+  bool _isUnderExcludedDir(
+    String filePath,
+    String rootPath,
+    Set<String> excludedLowerNames,
+  ) {
+    if (excludedLowerNames.isEmpty) return false;
 
-      // 遍历所有文件夹路径
-      for (final folderPath in folderPaths) {
+    final root = p.normalize(rootPath);
+    final path = p.normalize(filePath);
+    if (!p.isWithin(root, path)) return false;
+
+    final segments = p.split(p.relative(path, from: root));
+    if (segments.length <= 1) return false; // 文件直接位于根目录
+
+    for (var i = 0; i < segments.length - 1; i++) {
+      if (excludedLowerNames.contains(segments[i].toLowerCase())) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // 遍历文件夹收集音频文件路径，排除全局与歌单级排除目录
+  Future<Set<String>> _collectFolderAudioPaths(
+    List<String> folderPaths,
+    List<String> playlistExcludedDirNames,
+  ) async {
+    // 复制一份，避免把歌单级规则写进全局缓存
+    final excludedNames = <String>{...await _getGlobalExcludedDirNames()};
+    excludedNames.addAll(
+      playlistExcludedDirNames
+          .map((name) => name.trim().toLowerCase())
+          .where((name) => name.isNotEmpty),
+    );
+
+    final songPaths = <String>{};
+    for (final folderPath in folderPaths) {
+      try {
         final directory = Directory(folderPath);
         if (await directory.exists()) {
           await for (final file
@@ -2098,14 +2141,32 @@ class PlaylistContentNotifier extends ChangeNotifier {
                   .handleError((_) {})) {
             if (file is File) {
               final extension = p.extension(file.path).toLowerCase();
-              // 检查是否为支持的音频文件格式
-              if (_supportedAudioExtensions.contains(extension)) {
+              if (_supportedAudioExtensions.contains(extension) &&
+                  !_isUnderExcludedDir(file.path, folderPath, excludedNames)) {
                 songPaths.add(p.normalize(file.path));
               }
             }
           }
         }
+      } catch (e) {
+        debugPrint('扫描目录失败: $folderPath, $e');
       }
+    }
+    return songPaths;
+  }
+
+  // 扫描文件夹并添加歌曲
+  Future<void> _scanFoldersAndAddSongs(Playlist playlist) async {
+    if (!playlist.isFolderBased) return;
+
+    _isLoadingSongs = true;
+    notifyListeners();
+
+    try {
+      final songPaths = await _collectFolderAudioPaths(
+        playlist.folderPaths,
+        playlist.excludedDirNames,
+      );
 
       // 使用跨平台路径差异计算
       final diff = _computePathDiff(playlist.songFilePaths, songPaths);
@@ -2181,28 +2242,10 @@ class PlaylistContentNotifier extends ChangeNotifier {
       return (added: <String>[], removed: <String>[]);
     }
 
-    final Set<String> songPaths = <String>{};
-
-    for (final folderPath in playlist.folderPaths) {
-      try {
-        final directory = Directory(folderPath);
-        if (await directory.exists()) {
-          await for (final file
-              in directory
-                  .list(recursive: true, followLinks: false)
-                  .handleError((_) {})) {
-            if (file is File) {
-              final extension = p.extension(file.path).toLowerCase();
-              if (_supportedAudioExtensions.contains(extension)) {
-                songPaths.add(p.normalize(file.path));
-              }
-            }
-          }
-        }
-      } catch (e) {
-        debugPrint('扫描目录失败: $folderPath, $e');
-      }
-    }
+    final songPaths = await _collectFolderAudioPaths(
+      playlist.folderPaths,
+      playlist.excludedDirNames,
+    );
 
     final diff = _computePathDiff(playlist.songFilePaths, songPaths);
     final addedPaths = diff.added;
@@ -2261,7 +2304,7 @@ class PlaylistContentNotifier extends ChangeNotifier {
     await _savePlaylists();
 
     // 重新扫描文件夹内容
-    await _scanFoldersAndAddSongs(playlist.folderPaths);
+    await _scanFoldersAndAddSongs(playlist);
 
     _notificationService.info('已更新 ${playlist.name}');
     notifyListeners();
@@ -2280,7 +2323,7 @@ class PlaylistContentNotifier extends ChangeNotifier {
     try {
       // 重新扫描时文件内容可能变了
       _coverlessPaths.clear();
-      await _scanFoldersAndAddSongs(playlist.folderPaths);
+      await _scanFoldersAndAddSongs(playlist);
       // _notificationService.info('已刷新文件夹内容');
     } catch (e) {
       // _notificationService.error('刷新文件夹内容时出错: $e');
