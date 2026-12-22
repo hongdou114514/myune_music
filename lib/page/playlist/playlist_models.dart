@@ -164,6 +164,8 @@ class Playlist {
   bool isFolderBased;
   // 存储相关文件夹路径
   List<String> folderPaths;
+  // 扫描时排除的子目录名（按目录名匹配，不限层级）
+  List<String> excludedDirNames;
 
   Playlist({
     String? id,
@@ -174,9 +176,11 @@ class Playlist {
     this.songs,
     this.isFolderBased = false,
     List<String>? folderPaths,
+    List<String>? excludedDirNames,
   }) : id = id ?? const Uuid().v4(),
        songFilePaths = songFilePaths ?? [],
-       folderPaths = folderPaths ?? [];
+       folderPaths = folderPaths ?? [],
+       excludedDirNames = excludedDirNames ?? [];
 
   Map<String, dynamic> toJson() {
     return {
@@ -186,6 +190,7 @@ class Playlist {
       'currentPlayingIndex': currentPlayingIndex,
       'isFolderBased': isFolderBased,
       'folderPaths': folderPaths,
+      'excludedDirNames': excludedDirNames,
     };
   }
 
@@ -198,6 +203,9 @@ class Playlist {
       isFolderBased: json['isFolderBased'] ?? false,
       folderPaths: json['folderPaths'] != null
           ? List<String>.from(json['folderPaths'])
+          : [],
+      excludedDirNames: json['excludedDirNames'] is List
+          ? List<String>.from(json['excludedDirNames'] as List)
           : [],
     );
   }
