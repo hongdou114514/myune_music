@@ -2094,6 +2094,36 @@ class PlaylistContentNotifier extends ChangeNotifier {
         .toSet();
   }
 
+  // 保存全局排除目录名（写入前统一 trim + 小写 + 去空），并作废缓存
+  Future<void> setGlobalExcludedDirNames(List<String> names) async {
+    final normalized = names
+        .map((n) => n.trim().toLowerCase())
+        .where((n) => n.isNotEmpty)
+        .toList();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_globalExcludedDirNamesKey, normalized);
+    _globalExcludedDirNamesFuture = null; // 作废缓存，下次读取重新加载
+    notifyListeners();
+  }
+
+  // 读取当前全局排除目录名（排序后返回，便于 UI 稳定展示）
+  Future<List<String>> getGlobalExcludedDirNames() async {
+    final set = await _getGlobalExcludedDirNames();
+    final list = set.toList()..sort();
+    return list;
+  }
+
+  // 全局规则变更后批量重扫所有文件夹歌单
+  Future<void> rescanAllFolderPlaylists() async {
+    for (final playlist in _playlists) {
+      if (playlist.isFolderBased) {
+        await _scanFoldersAndAddSongs(playlist);
+      }
+    }
+    await _savePlaylists();
+    notifyListeners();
+  }
+
   // 判断文件是否位于被排除的目录下（按目录名匹配，不限层级，根目录本身不参与）
   bool _isUnderExcludedDir(
     String filePath,

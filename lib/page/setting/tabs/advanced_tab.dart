@@ -6,6 +6,7 @@ import '../../playlist/playlist_content_notifier.dart';
 import '../playlist_cleaner.dart';
 import '../folder_playlist_refresher.dart';
 import '../artist_separator.dart';
+import '../excluded_dir_names_dialog.dart';
 import 'info_icon.dart';
 
 class AdvancedTab extends StatelessWidget {
@@ -25,6 +26,20 @@ class AdvancedTab extends StatelessWidget {
         settings.setArtistSeparators(newSeparators);
       }
     });
+  }
+
+  // 编辑全局排除目录名，保存后重扫所有文件夹歌单
+  Future<void> _editExcludedDirNames(BuildContext context) async {
+    final notifier = context.read<PlaylistContentNotifier>();
+    final current = await notifier.getGlobalExcludedDirNames();
+    if (!context.mounted) return;
+    final result = await showDialog<List<String>>(
+      context: context,
+      builder: (_) => ExcludedDirNamesDialog(initialNames: current),
+    );
+    if (result == null) return;
+    await notifier.setGlobalExcludedDirNames(result);
+    await notifier.rescanAllFolderPlaylists();
   }
 
   @override
@@ -63,6 +78,33 @@ class AdvancedTab extends StatelessWidget {
                 onPressed: () => _showArtistSeparator(context, settings),
                 icon: const Icon(Icons.person, size: 20),
                 label: const Text('修改分隔符'),
+              ),
+            ],
+          ),
+        ),
+        // 全局排除目录名
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '排除某些目录名',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+              const SizedBox(width: 4),
+              const InfoIcon(
+                '扫描文件夹歌单时，路径中包含这些目录名的文件会被跳过\n'
+                '按目录名匹配，不限层级，不区分大小写\n'
+                '歌单根目录本身不参与匹配\n'
+                '修改后会自动重扫所有文件夹歌单',
+              ),
+              const SizedBox(width: 8),
+              ElevatedButton.icon(
+                icon: const Icon(Icons.edit_outlined, size: 18),
+                label: const Text('编辑'),
+                onPressed: () => _editExcludedDirNames(context),
               ),
             ],
           ),
