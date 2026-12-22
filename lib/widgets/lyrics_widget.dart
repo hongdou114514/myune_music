@@ -75,6 +75,9 @@ class _LyricsWidgetState extends State<LyricsWidget>
 
   bool _isUserScrolling = false; // 标记用户是否在手动滚动
   Timer? _scrollStopTimer; // 滚动停止检测定时器
+  Timer? _settingsDebounceTimer; // 布局参数变化的防抖定时器（窗口拖动期间合并为一次）
+  // 拖动期间冻结歌词列表的滚动：冻结时不发起任何滚动调用，停手后强制对齐当前行
+  bool _isScrollFrozen = false;
 
   final List<GlobalKey> _elasticItemKeys = [];
   final List<double> _elasticItemHeights = [];
@@ -175,6 +178,7 @@ class _LyricsWidgetState extends State<LyricsWidget>
   @override
   void dispose() {
     _scrollStopTimer?.cancel();
+    _settingsDebounceTimer?.cancel();
     _clearEnteringLines();
     _clearExitingLines();
     _highlightFade.dispose();
@@ -506,6 +510,8 @@ class _LyricsWidgetState extends State<LyricsWidget>
 
   // 滚动方法
   void _scrollToCurrentLine({bool instant = false, int? targetIndex}) {
+    // 冻结期间（拖动中）不发起滚动，避免列表偏移随尺寸变化漂移
+    if (_isScrollFrozen) return;
     if (!mounted || !_itemScrollController.isAttached) return;
 
     final int index = targetIndex ?? widget.currentIndex;
@@ -1937,21 +1943,23 @@ class _LyricsWidgetState extends State<LyricsWidget>
           _lastLyricVerticalSpacing = lyricVerticalSpacing;
           _lastLyricFontWeight = lyricFontWeightValue;
           _lastAddLyricPadding = addLyricPadding;
-          _elasticNeedsMeasure = true;
 
-          // 使用 Future.delayed 将滚动任务推迟到下一事件循环
-          // 增加延迟用于确保布局完全稳定
-          Future.delayed(const Duration(milliseconds: 50), () {
-            if (mounted) {
-              _scrollToCurrentLine(instant: false);
-              // 字号/行距/宽度变了，行高和顶部补位都要按新布局重算
-              // 弹性动画不再逐帧 build，只改标记不会自己触发测量，所以这里显式重建一次
-              // 量完直接跳到当前行，而不是从旧布局动画过去
-              _elasticPendingJump = true;
-              setState(() {
-                _elasticNeedsMeasure = true;
-              });
-            }
+          // 尺寸变化开始时冻结滚动位置（仅置位，拖动期间不重复处理）
+          _isScrollFrozen = true;
+
+          // 尺寸/字号等布局参数连续变化（如拖动窗口）时合并为一次：停手 150ms 后再重测与回滚
+          _settingsDebounceTimer?.cancel();
+          _settingsDebounceTimer = Timer(const Duration(milliseconds: 150), () {
+            if (!mounted) return;
+            // 解冻后再强制对齐当前行：布局已稳定，直接跳到当前行而不是从漂移位置动画过去
+            _isScrollFrozen = false;
+            // 字号/行距/宽度变了，行高和顶部补位都要按新布局重算
+            // 弹性动画不再逐帧 build，只改标记不会自己触发测量，所以这里显式重建一次
+            // 量完直接跳到当前行，而不是从旧布局动画过去
+            _elasticNeedsMeasure = true;
+            _scrollToCurrentLine(instant: true);
+            _elasticPendingJump = true;
+            setState(() {});
           });
         }
 

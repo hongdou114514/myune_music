@@ -17,6 +17,8 @@ import './setting/settings_provider.dart';
 import '../widgets/playing_queue_drawer.dart';
 import '../widgets/lyrics_settings_drawer.dart';
 import 'playlist/playlist_models.dart';
+// 引用 main.dart 中的模糊层开关 kDiagDisableBlur
+import '../main.dart';
 
 // 公共模糊背景组件
 class BackgroundBlurWidget extends StatefulWidget {
@@ -170,6 +172,11 @@ class _BackgroundBlurWidgetState extends State<BackgroundBlurWidget>
 
   @override
   Widget build(BuildContext context) {
+    // 模糊层开关，由 main.dart 的 kDiagDisableBlur 统一控制
+    // ignore: dead_code
+    if (kDiagDisableBlur) {
+      return const ColoredBox(color: Color(0xFF000000));
+    }
     final settings = context.watch<SettingsProvider>();
     final useBlurBackground = settings.useBlurBackground;
     final enableDynamicBackground = settings.enableDynamicBackground;
@@ -317,6 +324,9 @@ class _SongDetailPageState extends State<SongDetailPage> {
   bool _isHidden = false;
   Timer? _hideTimer;
   bool _lastSettingValue = false;
+  Size? _lastSize;
+  Timer? _resizeDebounce;
+  bool _isResizing = false;
 
   void _startTimer() {
     _cancelTimer();
@@ -346,7 +356,25 @@ class _SongDetailPageState extends State<SongDetailPage> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final size = MediaQuery.sizeOf(context);
+    if (_lastSize != null && _lastSize != size) {
+      // 只在 false→true 时 setState，拖动过程中每帧不重复触发重建
+      if (!_isResizing) {
+        setState(() => _isResizing = true);
+      }
+      _resizeDebounce?.cancel();
+      _resizeDebounce = Timer(const Duration(milliseconds: 150), () {
+        if (mounted) setState(() => _isResizing = false);
+      });
+    }
+    _lastSize = size;
+  }
+
+  @override
   void dispose() {
+    _resizeDebounce?.cancel();
     _cancelTimer();
     super.dispose();
   }
@@ -502,12 +530,39 @@ class _SongDetailPageState extends State<SongDetailPage> {
                                           return LayoutBuilder(
                                             builder: (context, constraints) {
                                               final w = constraints.maxWidth;
-                                              // 基于窗口分辨率缩放系数计算封面大小，同时不超过父容器宽度
+                                              // 左栏可用高度 = 窗口高度 - 自定义标题栏(31) - 上下 Padding(10s + 55s)
+                                              // 注意：本 LayoutBuilder 位于 Column 内部，非 flex 子项拿到的
+                                              // constraints.maxHeight 为 infinity，不能用来算剩余高度
+                                              final double availableHeight =
+                                                  MediaQuery.sizeOf(
+                                                    context,
+                                                  ).height -
+                                                  31.0 -
+                                                  65 * scale;
+                                              // 除封面外其余内容的固定高度
+                                              final double fixedHeight =
+                                                  45 * scale + // 标题上间距
+                                                  23.4 + // 歌曲标题（本区间恒 20 * 1.17）
+                                                  16.4 + // 艺术家（本区间恒 14 * 1.17）
+                                                  6 * scale + // 封面前间距
+                                                  8 * scale + // 控制条前间距
+                                                  (62.1 * scale +
+                                                      64); // Playbar 总高
+                                              // 减去 8px 安全余量，覆盖中文字体行高与 Roboto 估值的偏差
+                                              final double remainingForCover =
+                                                  availableHeight -
+                                                  fixedHeight -
+                                                  8;
+                                              // 基于窗口分辨率缩放系数计算封面大小，
+                                              // 同时不超过父容器宽度与纵向剩余高度
                                               final double baseImageSize =
                                                   310.0 * scale;
                                               final double imageSize = math.min(
-                                                w,
-                                                baseImageSize,
+                                                math.min(w, baseImageSize),
+                                                math.max(
+                                                  remainingForCover,
+                                                  120.0,
+                                                ),
                                               );
 
                                               // 根据图片大小计算字体大小
@@ -673,66 +728,68 @@ class _SongDetailPageState extends State<SongDetailPage> {
                                                           height: 6 * scale,
                                                         ),
                                                         // 专辑封面
-                                                        SizedBox.square(
-                                                          dimension: imageSize,
-                                                          child: DecoratedBox(
-                                                            decoration: BoxDecoration(
-                                                              borderRadius:
-                                                                  borderRadius,
-                                                              boxShadow: [
-                                                                BoxShadow(
-                                                                  color: Colors
-                                                                      .black
-                                                                      .withValues(
-                                                                        alpha:
-                                                                            0.3,
-                                                                      ),
-                                                                  blurRadius:
-                                                                      12,
-                                                                  offset:
-                                                                      const Offset(
-                                                                        0,
-                                                                        2,
-                                                                      ),
-                                                                ),
-                                                              ],
-                                                            ),
-                                                            child: ClipRRect(
-                                                              borderRadius:
-                                                                  borderRadius,
-                                                              child: AspectRatio(
-                                                                aspectRatio: 1,
-                                                                child:
-                                                                    (currentSong?.albumArt !=
-                                                                            null &&
-                                                                        currentSong!
-                                                                            .albumArt!
-                                                                            .isNotEmpty)
-                                                                    ? Image.memory(
-                                                                        currentSong
-                                                                            .albumArt!,
-                                                                        fit: BoxFit
-                                                                            .cover,
-                                                                        cacheWidth:
-                                                                            800,
-                                                                        gaplessPlayback:
-                                                                            true,
-                                                                        errorBuilder:
-                                                                            (
-                                                                              _,
-                                                                              __,
-                                                                              ___,
-                                                                            ) =>
-                                                                                fallback,
-                                                                      )
-                                                                    : const ColoredBox(
-                                                                        color: Colors
-                                                                            .black12,
-                                                                        child: Center(
-                                                                          child:
-                                                                              fallback,
+                                                        RepaintBoundary(
+                                                          child: SizedBox.square(
+                                                            dimension: imageSize,
+                                                            child: DecoratedBox(
+                                                              decoration: BoxDecoration(
+                                                                borderRadius:
+                                                                    borderRadius,
+                                                                boxShadow: [
+                                                                  BoxShadow(
+                                                                    color: Colors
+                                                                        .black
+                                                                        .withValues(
+                                                                          alpha:
+                                                                              0.3,
                                                                         ),
-                                                                      ),
+                                                                    blurRadius:
+                                                                        12,
+                                                                    offset:
+                                                                        const Offset(
+                                                                          0,
+                                                                          2,
+                                                                        ),
+                                                                  ),
+                                                                ],
+                                                              ),
+                                                              child: ClipRRect(
+                                                                borderRadius:
+                                                                    borderRadius,
+                                                                child: AspectRatio(
+                                                                  aspectRatio: 1,
+                                                                  child:
+                                                                      (currentSong?.albumArt !=
+                                                                              null &&
+                                                                          currentSong!
+                                                                              .albumArt!
+                                                                              .isNotEmpty)
+                                                                      ? Image.memory(
+                                                                          currentSong
+                                                                              .albumArt!,
+                                                                          fit: BoxFit
+                                                                              .cover,
+                                                                          cacheWidth:
+                                                                              800,
+                                                                          gaplessPlayback:
+                                                                              true,
+                                                                          errorBuilder:
+                                                                              (
+                                                                                _,
+                                                                                __,
+                                                                                ___,
+                                                                              ) =>
+                                                                                  fallback,
+                                                                        )
+                                                                      : const ColoredBox(
+                                                                          color: Colors
+                                                                              .black12,
+                                                                          child: Center(
+                                                                            child:
+                                                                                fallback,
+                                                                          ),
+                                                                        ),
+                                                                ),
                                                               ),
                                                             ),
                                                           ),

@@ -168,6 +168,20 @@ class PlaylistContentNotifier extends ChangeNotifier {
   Song? _currentSong; // 当前播放的歌曲
   Song? get currentSong => _currentSong;
 
+  // 当前播放歌曲是否已收藏（收藏歌单为 isDefault 歌单，每次从歌单数据派生，避免缓存失真）
+  bool get isCurrentSongFavorite {
+    final song = _currentSong;
+    if (song == null) return false;
+    final key = _normalizePath(song.filePath).toLowerCase();
+    for (final playlist in _playlists) {
+      if (!playlist.isDefault) continue;
+      return playlist.songFilePaths.any(
+        (path) => _normalizePath(path).toLowerCase() == key,
+      );
+    }
+    return false;
+  }
+
   Song? _viewingSong; // 当前在详情页查看的歌曲
   Song? get viewingSong => _viewingSong ?? _currentSong;
 
@@ -4897,6 +4911,43 @@ class PlaylistContentNotifier extends ChangeNotifier {
     notifyListeners();
 
     return newPaths.length;
+  }
+
+  /// 切换当前播放歌曲的收藏状态（收藏歌单 = isDefault 歌单）
+  Future<void> toggleFavoriteCurrentSong() async {
+    final song = _currentSong;
+    if (song == null) return;
+
+    Playlist? favorite;
+    for (final playlist in _playlists) {
+      if (playlist.isDefault) {
+        favorite = playlist;
+        break;
+      }
+    }
+    // 兜底：没有默认歌单时不做任何事，避免崩溃
+    if (favorite == null) return;
+
+    final key = _normalizePath(song.filePath).toLowerCase();
+    final exists = favorite.songFilePaths.any(
+      (path) => _normalizePath(path).toLowerCase() == key,
+    );
+
+    if (exists) {
+      // 移除：只改收藏歌单自身数据，不动 _currentPlaylistSongs，也不停止播放
+      favorite.songFilePaths.removeWhere(
+        (path) => _normalizePath(path).toLowerCase() == key,
+      );
+      favorite.songs?.removeWhere(
+        (s) => _normalizePath(s.filePath).toLowerCase() == key,
+      );
+      await _savePlaylists();
+      // _savePlaylists 不通知，这里必须自己补
+      notifyListeners();
+    } else {
+      // 添加：复用现有方法（内部已 save + update + notify），返回 0 视为已存在
+      await addSongsToPlaylistById(favorite.id, [song.filePath]);
+    }
   }
 
   /// 批量为多个歌单添加歌曲，仅执行一次保存和更新

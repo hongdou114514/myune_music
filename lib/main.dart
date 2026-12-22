@@ -53,6 +53,9 @@ import 'window/full_screen_notifier.dart';
 import 'window/linux_window_helper.dart';
 import 'window/single_instance.dart';
 
+// 详情页模糊层开关（true: 模糊层换成纯黑，用于排查渲染问题）
+const bool kDiagDisableBlur = false;
+
 /// 当前窗口状态管理器，供 MaterialApp.builder 里上报 Flutter 视图尺寸用。
 WindowStateManager? _windowState;
 
@@ -111,7 +114,7 @@ void main() async {
     if (!linuxState.isWayland) {
       window.center();
     }
-    window.minimumSize = const Size(480, 600).toNative();
+    window.minimumSize = const Size(520, 620).toNative();
 
     if (!Platform.isLinux) {
       window.hasShadow = true;

@@ -175,88 +175,123 @@ class _PlaybarState extends State<Playbar> {
               MainAxisAlignment.spaceBetween, // 使左右两边的内容分别对齐到两端
           children: [
             // 左侧
-            Row(
-              mainAxisSize: MainAxisSize.min, // 确保这个Row只占用必要的空间
-              children: [
-                // 上一首
-                IconButton(
-                  icon: Icon(
-                    Icons.skip_previous,
-                    color: onBarColor,
-                    size: 28 * scale,
-                  ),
-                  onPressed: () => playlistNotifier.playPrevious(),
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min, // 确保这个Row只占用必要的空间
+                  children: [
+                    // 上一首
+                    IconButton(
+                      icon: Icon(
+                        Icons.skip_previous,
+                        color: onBarColor,
+                        size: 28 * scale,
+                      ),
+                      onPressed: () => playlistNotifier.playPrevious(),
+                    ),
+                    // 播放/暂停按钮
+                    StreamBuilder<bool>(
+                      stream: player.stream.playing,
+                      initialData: playlistNotifier.isPlaying,
+                      builder: (context, snapshot) {
+                        final isPlaying = snapshot.data ?? false;
+                        return PlayPauseButton(
+                          isPlaying: isPlaying,
+                          color: accentColor,
+                          size: 36.0 * scale,
+                          onPressed: isPlaying
+                              ? playlistNotifier.pause
+                              : playlistNotifier.play,
+                        );
+                      },
+                    ),
+                    // 下一首
+                    IconButton(
+                      icon: Icon(
+                        Icons.skip_next,
+                        color: onBarColor,
+                        size: 28 * scale,
+                      ),
+                      onPressed: () => playlistNotifier.playNext(),
+                    ),
+                  ],
                 ),
-                // 播放/暂停按钮
-                StreamBuilder<bool>(
-                  stream: player.stream.playing,
-                  initialData: playlistNotifier.isPlaying,
-                  builder: (context, snapshot) {
-                    final isPlaying = snapshot.data ?? false;
-                    return PlayPauseButton(
-                      isPlaying: isPlaying,
-                      color: accentColor,
-                      size: 36.0 * scale,
-                      onPressed: isPlaying
-                          ? playlistNotifier.pause
-                          : playlistNotifier.play,
-                    );
-                  },
-                ),
-                // 下一首
-                IconButton(
-                  icon: Icon(
-                    Icons.skip_next,
-                    color: onBarColor,
-                    size: 28 * scale,
-                  ),
-                  onPressed: () => playlistNotifier.playNext(),
-                ),
-              ],
+              ),
             ),
             // 右侧
-            Row(
-              mainAxisSize: MainAxisSize.min, // 确保这个Row只占用必要的空间
-              children: [
-                // 随机播放按钮 (现在放在右侧功能键组)
-                Selector<PlaylistContentNotifier, PlayMode>(
-                  selector: (_, notifier) => notifier.playMode,
-                  builder: (context, playMode, _) {
-                    return PlayModeButton(
-                      playMode: playMode,
-                      color: onBarColor.withValues(alpha: 0.7),
-                      activeColor: accentColor,
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerRight,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min, // 确保这个Row只占用必要的空间
+                  children: [
+                    // 收藏 / 取消收藏当前播放歌曲
+                    Selector<PlaylistContentNotifier, bool>(
+                      selector: (_, n) => n.isCurrentSongFavorite,
+                      builder: (context, isFav, _) {
+                        final hasSong = context
+                            .select<PlaylistContentNotifier, bool>(
+                              (n) => n.currentSong != null,
+                            );
+                        return IconButton(
+                          iconSize: 24 * scale,
+                          icon: Icon(
+                            isFav ? Icons.favorite : Icons.favorite_border,
+                            color: isFav
+                                ? const Color(0xFFE57373)
+                                : onBarColor.withValues(alpha: 0.7),
+                          ),
+                          onPressed: hasSong
+                              ? () => playlistNotifier.toggleFavoriteCurrentSong()
+                              : null,
+                          tooltip: isFav ? '取消收藏' : '收藏',
+                        );
+                      },
+                    ),
+                    // 随机播放按钮 (现在放在右侧功能键组)
+                    Selector<PlaylistContentNotifier, PlayMode>(
+                      selector: (_, notifier) => notifier.playMode,
+                      builder: (context, playMode, _) {
+                        return PlayModeButton(
+                          playMode: playMode,
+                          color: onBarColor.withValues(alpha: 0.7),
+                          activeColor: accentColor,
+                          size: 24.0 * scale,
+                          onPressed: playlistNotifier.togglePlayMode,
+                        );
+                      },
+                    ),
+                    // 音量控制
+                    VolumeControl(
+                      player: player,
+                      iconColor: onBarColor,
                       size: 24.0 * scale,
-                      onPressed: playlistNotifier.togglePlayMode,
-                    );
-                  },
+                    ),
+                    // // 声道平衡、倍速控制
+                    BalanceRateControl(
+                      player: player,
+                      iconColor: onBarColor,
+                      size: 24.0 * scale,
+                    ),
+                    // 播放列表
+                    IconButton(
+                      icon: Icon(
+                        Icons.lyrics_outlined,
+                        color: onBarColor.withValues(alpha: 0.7),
+                      ),
+                      iconSize: 23 * scale,
+                      tooltip: '播放列表',
+                      onPressed: () {
+                        // 打开右侧抽屉
+                        Scaffold.of(context).openEndDrawer();
+                      },
+                    ),
+                  ],
                 ),
-                // 音量控制
-                VolumeControl(
-                  player: player,
-                  iconColor: onBarColor,
-                  size: 24.0 * scale,
-                ),
-                // // 声道平衡、倍速控制
-                BalanceRateControl(
-                  player: player,
-                  iconColor: onBarColor,
-                  size: 24.0 * scale,
-                ),
-                // 播放列表
-                IconButton(
-                  icon: Icon(
-                    Icons.lyrics_outlined,
-                    color: onBarColor.withValues(alpha: 0.7),
-                  ),
-                  iconSize: 23 * scale,
-                  tooltip: '播放列表',
-                  onPressed: () {
-                    // 打开右侧抽屉
-                    Scaffold.of(context).openEndDrawer();
-                  },
-                ),
-              ],
+              ),
             ),
           ],
         ),
@@ -311,7 +346,7 @@ class _PortraitPlaybarState extends State<PortraitPlaybar> {
     )).clamp(0.5, 2.0);
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(24 * scale, 0, 24 * scale, 12 * scale),
+      padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -334,7 +369,7 @@ class _PortraitPlaybarState extends State<PortraitPlaybar> {
                       '${_formatDuration(currentPosition)} / ${_formatDuration(totalDuration)}',
                       style: TextStyle(
                         color: onBarColor.withValues(alpha: 0.7),
-                        fontSize: 12 * scale,
+                        fontSize: 13,
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
@@ -347,9 +382,9 @@ class _PortraitPlaybarState extends State<PortraitPlaybar> {
           // 进度条
           SliderTheme(
             data: SliderTheme.of(context).copyWith(
-              trackHeight: 2.0 * scale,
-              thumbShape: RoundSliderThumbShape(
-                enabledThumbRadius: 6.0 * scale,
+              trackHeight: 3.0,
+              thumbShape: const RoundSliderThumbShape(
+                enabledThumbRadius: 7.0,
               ),
               overlayShape: SliderComponentShape.noOverlay,
               activeTrackColor: accentColor,
@@ -423,14 +458,13 @@ class _PortraitPlaybarState extends State<PortraitPlaybar> {
           ),
           SizedBox(height: 4 * scale),
           Row(
-            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              // 上一首
+              // 左侧组：上一首 / 播放暂停 / 下一首
               IconButton(
                 icon: Icon(
                   Icons.skip_previous,
                   color: onBarColor,
-                  size: 28 * scale,
+                  size: 28,
                 ),
                 onPressed: () => playlistNotifier.playPrevious(),
               ),
@@ -444,7 +478,7 @@ class _PortraitPlaybarState extends State<PortraitPlaybar> {
                   return PlayPauseButton(
                     isPlaying: isPlaying,
                     color: accentColor,
-                    size: 36.0 * scale,
+                    size: 36,
                     onPressed: isPlaying
                         ? playlistNotifier.pause
                         : playlistNotifier.play,
@@ -457,9 +491,48 @@ class _PortraitPlaybarState extends State<PortraitPlaybar> {
                 icon: Icon(
                   Icons.skip_next,
                   color: onBarColor,
-                  size: 28 * scale,
+                  size: 28,
                 ),
                 onPressed: () => playlistNotifier.playNext(),
+              ),
+              // 中间弹性空隙：两组分别贴近左右两端
+              const Spacer(),
+              // 右侧组：收藏 / 播放模式
+              // 收藏 / 取消收藏当前播放歌曲
+              Selector<PlaylistContentNotifier, bool>(
+                selector: (_, n) => n.isCurrentSongFavorite,
+                builder: (context, isFav, _) {
+                  final hasSong = context.select<PlaylistContentNotifier, bool>(
+                    (n) => n.currentSong != null,
+                  );
+                  return IconButton(
+                    iconSize: 24,
+                    icon: Icon(
+                      isFav ? Icons.favorite : Icons.favorite_border,
+                      color: isFav
+                          ? const Color(0xFFE57373)
+                          : onBarColor.withValues(alpha: 0.7),
+                    ),
+                    onPressed: hasSong
+                        ? () => playlistNotifier.toggleFavoriteCurrentSong()
+                        : null,
+                    tooltip: isFav ? '取消收藏' : '收藏',
+                  );
+                },
+              ),
+              SizedBox(width: 16 * scale),
+              // 播放模式
+              Selector<PlaylistContentNotifier, PlayMode>(
+                selector: (_, notifier) => notifier.playMode,
+                builder: (context, playMode, _) {
+                  return PlayModeButton(
+                    playMode: playMode,
+                    color: onBarColor.withValues(alpha: 0.7),
+                    activeColor: accentColor,
+                    size: 24.0,
+                    onPressed: playlistNotifier.togglePlayMode,
+                  );
+                },
               ),
             ],
           ),

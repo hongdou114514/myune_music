@@ -283,40 +283,71 @@ class _PlaybarState extends State<Playbar> {
                     },
                   ),
                 ),
-                // 播放控制按钮 (上一首、播放/暂停、下一首)
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: <Widget>[
-                    // 上一首按钮
-                    IconButton(
-                      icon: Icon(
-                        Icons.skip_previous,
-                        color: onBarColor,
-                        size: 28,
+                // 播放控制按钮 (上一首、播放/暂停、下一首、收藏)
+                // FittedBox 兜底：窄窗口下按比例缩小，正常宽度不生效
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      // 上一首按钮
+                      IconButton(
+                        icon: Icon(
+                          Icons.skip_previous,
+                          color: onBarColor,
+                          size: 28,
+                        ),
+                        onPressed: () => playlistNotifier.playPrevious(),
                       ),
-                      onPressed: () => playlistNotifier.playPrevious(),
-                    ),
-                    // 播放/暂停按钮 (根据播放器状态动态更新)
-                    StreamBuilder<bool>(
-                      stream: player.stream.playing,
-                      initialData: playlistNotifier.isPlaying,
-                      builder: (context, snapshot) {
-                        final isPlaying = snapshot.data ?? false;
-                        return PlayPauseButton(
-                          isPlaying: isPlaying,
-                          color: accentColor,
-                          onPressed: isPlaying
-                              ? playlistNotifier.pause
-                              : playlistNotifier.play,
-                        );
-                      },
-                    ),
-                    // 下一首按钮
-                    IconButton(
-                      icon: Icon(Icons.skip_next, color: onBarColor, size: 28),
-                      onPressed: () => playlistNotifier.playNext(),
-                    ),
-                  ],
+                      // 播放/暂停按钮 (根据播放器状态动态更新)
+                      StreamBuilder<bool>(
+                        stream: player.stream.playing,
+                        initialData: playlistNotifier.isPlaying,
+                        builder: (context, snapshot) {
+                          final isPlaying = snapshot.data ?? false;
+                          return PlayPauseButton(
+                            isPlaying: isPlaying,
+                            color: accentColor,
+                            onPressed: isPlaying
+                                ? playlistNotifier.pause
+                                : playlistNotifier.play,
+                          );
+                        },
+                      ),
+                      // 下一首按钮
+                      IconButton(
+                        icon: Icon(
+                          Icons.skip_next,
+                          color: onBarColor,
+                          size: 28,
+                        ),
+                        onPressed: () => playlistNotifier.playNext(),
+                      ),
+                      // 收藏 / 取消收藏当前播放歌曲
+                      Selector<PlaylistContentNotifier, bool>(
+                        selector: (_, n) => n.isCurrentSongFavorite,
+                        builder: (context, isFav, _) {
+                          final hasSong = context
+                              .select<PlaylistContentNotifier, bool>(
+                                (n) => n.currentSong != null,
+                              );
+                          return IconButton(
+                            iconSize: 28,
+                            icon: Icon(
+                              isFav ? Icons.favorite : Icons.favorite_border,
+                              color: isFav ? const Color(0xFFE57373) : null,
+                            ),
+                            onPressed: hasSong
+                                ? () => context
+                                      .read<PlaylistContentNotifier>()
+                                      .toggleFavoriteCurrentSong()
+                                : null,
+                            tooltip: isFav ? '取消收藏' : '收藏',
+                          );
+                        },
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -324,80 +355,86 @@ class _PlaybarState extends State<Playbar> {
           // 右侧区
           Expanded(
             flex: 3,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: <Widget>[
-                // 播放时间显示 (当前时间 / 总时长)
-                StreamBuilder<Duration?>(
-                  stream: positionStream, // 复用节流后的位置流
-                  initialData:
-                      playlistNotifier.currentPosition, // 使用 Notifier 中的同步数据
-                  builder: (context, positionSnapshot) {
-                    final currentPosition =
-                        positionSnapshot.data ?? Duration.zero;
-                    return StreamBuilder<Duration?>(
-                      stream: player.stream.duration, // 监听总时长
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    // 播放时间显示 (当前时间 / 总时长)
+                    StreamBuilder<Duration?>(
+                      stream: positionStream, // 复用节流后的位置流
                       initialData:
-                          playlistNotifier.totalDuration, // 使用 Notifier 中的同步数据
-                      builder: (context, totalDurationSnapshot) {
-                        final totalDuration =
-                            totalDurationSnapshot.data ?? Duration.zero;
-                        return RepaintBoundary(
-                          child: Text(
-                            '${_formatDuration(currentPosition)} / ${_formatDuration(totalDuration)}',
-                            style: TextStyle(
-                              color: onBarColor.withValues(alpha: 0.7),
-                              fontSize: 12,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                          ),
+                          playlistNotifier.currentPosition, // 使用 Notifier 中的同步数据
+                      builder: (context, positionSnapshot) {
+                        final currentPosition =
+                            positionSnapshot.data ?? Duration.zero;
+                        return StreamBuilder<Duration?>(
+                          stream: player.stream.duration, // 监听总时长
+                          initialData:
+                              playlistNotifier.totalDuration, // 使用 Notifier 中的同步数据
+                          builder: (context, totalDurationSnapshot) {
+                            final totalDuration =
+                                totalDurationSnapshot.data ?? Duration.zero;
+                            return RepaintBoundary(
+                              child: Text(
+                                '${_formatDuration(currentPosition)} / ${_formatDuration(totalDuration)}',
+                                style: TextStyle(
+                                  color: onBarColor.withValues(alpha: 0.7),
+                                  fontSize: 12,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
                         );
                       },
-                    );
-                  },
-                ),
-                const SizedBox(width: 8),
-                // 随机播放/列表循环按钮 (根据 playMode 动态更新)
-                if (!isNarrowScreen) ...[
-                  // 播放模式
-                  Selector<PlaylistContentNotifier, PlayMode>(
-                    selector: (_, notifier) => notifier.playMode,
-                    builder: (context, playMode, _) {
-                      return PlayModeButton(
-                        playMode: playMode,
-                        color: onBarColor.withValues(alpha: 0.7),
-                        activeColor: accentColor,
-                        onPressed: playlistNotifier.togglePlayMode,
-                      );
-                    },
-                  ),
-                  // 音量控制
-                  VolumeControl(player: player, iconColor: onBarColor),
-                  // // 平衡速率控制
-                  BalanceRateControl(player: player, iconColor: onBarColor),
-                  // 播放列表
-                  IconButton(
-                    style: const ButtonStyle(
-                      mouseCursor: WidgetStatePropertyAll(
-                        SystemMouseCursors.click,
+                    ),
+                    const SizedBox(width: 8),
+                    // 随机播放/列表循环按钮 (根据 playMode 动态更新)
+                    if (!isNarrowScreen) ...[
+                      // 播放模式
+                      Selector<PlaylistContentNotifier, PlayMode>(
+                        selector: (_, notifier) => notifier.playMode,
+                        builder: (context, playMode, _) {
+                          return PlayModeButton(
+                            playMode: playMode,
+                            color: onBarColor.withValues(alpha: 0.7),
+                            activeColor: accentColor,
+                            onPressed: playlistNotifier.togglePlayMode,
+                          );
+                        },
                       ),
-                    ),
-                    icon: Icon(
-                      Icons.lyrics_outlined,
-                      color: onBarColor.withValues(alpha: 0.7),
-                    ),
-                    iconSize: 23,
-                    tooltip: '播放列表',
-                    padding: const EdgeInsets.only(top: 1.5),
-                    onPressed: () {
-                      // 打开右侧抽屉
-                      Scaffold.of(context).openEndDrawer();
-                    },
-                  ),
-                ],
-              ],
+                      // 音量控制
+                      VolumeControl(player: player, iconColor: onBarColor),
+                      // // 平衡速率控制
+                      BalanceRateControl(player: player, iconColor: onBarColor),
+                      // 播放列表
+                      IconButton(
+                        style: const ButtonStyle(
+                          mouseCursor: WidgetStatePropertyAll(
+                            SystemMouseCursors.click,
+                          ),
+                        ),
+                        icon: Icon(
+                          Icons.lyrics_outlined,
+                          color: onBarColor.withValues(alpha: 0.7),
+                        ),
+                        iconSize: 23,
+                        tooltip: '播放列表',
+                        padding: const EdgeInsets.only(top: 1.5),
+                        onPressed: () {
+                          // 打开右侧抽屉
+                          Scaffold.of(context).openEndDrawer();
+                        },
+                      ),
+                    ],
+                  ],
+                ),
+              ),
             ),
           ),
         ],
