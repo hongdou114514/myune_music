@@ -124,6 +124,7 @@ class PlayingQueueDrawerState extends State<PlayingQueueDrawer> {
                                   ListView.builder(
                                     controller: controller,
                                     physics: physics,
+                                    padding: const EdgeInsets.only(top: 8),
                                     itemExtent: songTileExtentOf(context),
                                     itemCount: queue.length,
                                     itemBuilder: (context, index) {
@@ -136,6 +137,7 @@ class PlayingQueueDrawerState extends State<PlayingQueueDrawer> {
                                         index: index,
                                         enableContextMenu: false, // 禁用右键菜单
                                         locatePulse: _locatePulse,
+                                        showLeadingIndex: true,
                                         // 传入当前播放的歌单作为上下文
                                         contextPlaylist:
                                             playingPlaylist ??
