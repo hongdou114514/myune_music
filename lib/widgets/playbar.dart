@@ -11,6 +11,7 @@ import 'play_pause_button.dart';
 import 'play_mode_button.dart';
 import '../page/setting/settings_provider.dart';
 import '../utils/pixel_snap.dart';
+import 'add_to_playlist_dialog.dart';
 
 // 格式化时间函数
 String _formatDuration(Duration duration) {
@@ -69,7 +70,7 @@ class _PlaybarState extends State<Playbar> {
 
     // 获取屏幕宽度
     final screenWidth = MediaQuery.sizeOf(context).width;
-    final isNarrowScreen = screenWidth < 700;
+    final isNarrowScreen = screenWidth < 820;
 
     final double playbarHeight = snapToDevicePixel(context, 70.0);
 
@@ -393,9 +394,36 @@ class _PlaybarState extends State<Playbar> {
                         );
                       },
                     ),
-                    const SizedBox(width: 8),
-                    // 随机播放/列表循环按钮 (根据 playMode 动态更新)
                     if (!isNarrowScreen) ...[
+                      const SizedBox(width: 8),
+                      // 添加到歌单
+                      Selector<PlaylistContentNotifier, bool>(
+                        selector: (_, n) => n.currentSong != null,
+                        builder: (context, hasSong, _) {
+                          return IconButton(
+                            iconSize: 24,
+                            icon: Icon(
+                              Icons.playlist_add,
+                              color: onBarColor.withValues(alpha: 0.7),
+                            ),
+                            tooltip: '添加到歌单',
+                            onPressed: hasSong
+                                ? () {
+                                    final song = context
+                                        .read<PlaylistContentNotifier>()
+                                        .currentSong;
+                                    if (song != null) {
+                                      showAddToPlaylistDialog(
+                                        context,
+                                        song.filePath,
+                                      );
+                                    }
+                                  }
+                                : null,
+                          );
+                        },
+                      ),
+                      // 随机播放/列表循环按钮 (根据 playMode 动态更新)
                       // 播放模式
                       Selector<PlaylistContentNotifier, PlayMode>(
                         selector: (_, notifier) => notifier.playMode,

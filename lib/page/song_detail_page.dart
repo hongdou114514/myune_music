@@ -482,8 +482,9 @@ class _SongDetailPageState extends State<SongDetailPage> {
                                                 .watch<SettingsProvider>()
                                                 .maxLinesPerLyric,
                                             onTapLine: (index) {
-                                              playlistNotifier
-                                                  .seekToLyricLine(index);
+                                              playlistNotifier.seekToLyricLine(
+                                                index,
+                                              );
                                             },
                                           );
                                         },
@@ -539,6 +540,13 @@ class _SongDetailPageState extends State<SongDetailPage> {
                                                   ).height -
                                                   31.0 -
                                                   65 * scale;
+                                              // 横屏且右侧可用宽度不足时 Playbar 为两排（增高 48）
+                                              final bool willTwoRows =
+                                                  MediaQuery.orientationOf(
+                                                        context,
+                                                      ) ==
+                                                      Orientation.landscape &&
+                                                  (w / 2) < 219;
                                               // 除封面外其余内容的固定高度
                                               final double fixedHeight =
                                                   45 * scale + // 标题上间距
@@ -547,7 +555,10 @@ class _SongDetailPageState extends State<SongDetailPage> {
                                                   6 * scale + // 封面前间距
                                                   8 * scale + // 控制条前间距
                                                   (62.1 * scale +
-                                                      64); // Playbar 总高
+                                                      64 +
+                                                      (willTwoRows
+                                                          ? 48
+                                                          : 0)); // Playbar 总高
                                               // 减去 8px 安全余量，覆盖中文字体行高与 Roboto 估值的偏差
                                               final double remainingForCover =
                                                   availableHeight -
@@ -730,7 +741,8 @@ class _SongDetailPageState extends State<SongDetailPage> {
                                                         // 专辑封面
                                                         RepaintBoundary(
                                                           child: SizedBox.square(
-                                                            dimension: imageSize,
+                                                            dimension:
+                                                                imageSize,
                                                             child: DecoratedBox(
                                                               decoration: BoxDecoration(
                                                                 borderRadius:
@@ -757,7 +769,8 @@ class _SongDetailPageState extends State<SongDetailPage> {
                                                                 borderRadius:
                                                                     borderRadius,
                                                                 child: AspectRatio(
-                                                                  aspectRatio: 1,
+                                                                  aspectRatio:
+                                                                      1,
                                                                   child:
                                                                       (currentSong?.albumArt !=
                                                                               null &&
@@ -778,12 +791,11 @@ class _SongDetailPageState extends State<SongDetailPage> {
                                                                                 _,
                                                                                 __,
                                                                                 ___,
-                                                                              ) =>
-                                                                                  fallback,
+                                                                              ) => fallback,
                                                                         )
                                                                       : const ColoredBox(
-                                                                          color: Colors
-                                                                              .black12,
+                                                                          color:
+                                                                              Colors.black12,
                                                                           child: Center(
                                                                             child:
                                                                                 fallback,
@@ -808,7 +820,14 @@ class _SongDetailPageState extends State<SongDetailPage> {
                                                         : 1.0,
                                                     child: IgnorePointer(
                                                       ignoring: _isHidden,
-                                                      child: const Playbar(),
+                                                      child: Playbar(
+                                                        isLandscape:
+                                                            MediaQuery.orientationOf(
+                                                              context,
+                                                            ) ==
+                                                            Orientation
+                                                                .landscape,
+                                                      ),
                                                     ),
                                                   ),
                                                 ],
@@ -861,8 +880,9 @@ class _SongDetailPageState extends State<SongDetailPage> {
                                                 .watch<SettingsProvider>()
                                                 .maxLinesPerLyric,
                                             onTapLine: (index) {
-                                              playlistNotifier
-                                                  .seekToLyricLine(index);
+                                              playlistNotifier.seekToLyricLine(
+                                                index,
+                                              );
                                             },
                                           );
                                         },
