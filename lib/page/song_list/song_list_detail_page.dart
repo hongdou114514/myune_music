@@ -170,10 +170,26 @@ class SongListDetailWidget extends StatelessWidget {
                             },
                             itemBuilder: (context, index) {
                               final song = songs[index];
+                              final notifier = context
+                                  .read<PlaylistContentNotifier>();
+                              final bool isTrackSort =
+                                  notifier.currentDetailViewContext ==
+                                      DetailViewContext.album &&
+                                  notifier.albumSortCriterionOf(
+                                        notifier.activeDetailTitle,
+                                      ) ==
+                                      SortCriterion.trackNumber;
+                              final String? trackLabel = isTrackSort
+                                  ? notifier
+                                        .trackNumberOf(song.filePath)
+                                        ?.toString()
+                                  : null;
                               return SongTileWidget(
                                 key: ValueKey(song.filePath),
                                 song: song,
                                 index: index,
+                                showLeadingIndex: true,
+                                leadingIndexOverride: trackLabel,
                                 enableContextMenu: false, // 禁用右键菜单
                                 contextPlaylist:
                                     notifier.playingPlaylist ??

@@ -1430,6 +1430,7 @@ class _HeadSongListWidgetState extends State<HeadSongListWidget> {
                                           key: ValueKey(song.filePath),
                                           song: song,
                                           index: index,
+                                          showLeadingIndex: true,
                                           contextPlaylist: currentPlaylist,
                                           locatePulse: _locatePulse,
                                           onTap: () {
@@ -1845,6 +1846,8 @@ class SongTileWidget extends StatefulWidget {
   final bool enableContextMenu;
   // 定位到当前播放歌曲时的高亮通知
   final LocatePulseNotifier? locatePulse;
+  final bool showLeadingIndex;
+  final String? leadingIndexOverride;
 
   const SongTileWidget({
     super.key,
@@ -1854,6 +1857,8 @@ class SongTileWidget extends StatefulWidget {
     required this.contextPlaylist,
     this.enableContextMenu = true,
     this.locatePulse,
+    this.showLeadingIndex = false,
+    this.leadingIndexOverride,
   });
 
   @override
@@ -2411,9 +2416,34 @@ class _SongTileWidgetState extends State<SongTileWidget>
                 },
                 child: ListTile(
                   leading: SizedBox(
-                    width: 50,
+                    width: widget.showLeadingIndex ? 88 : 50,
                     height: 50,
-                    child: _buildCover(),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (widget.showLeadingIndex) ...[
+                          SizedBox(
+                            width: 30,
+                            child: Text(
+                              widget.leadingIndexOverride ??
+                                  '${widget.index + 1}',
+                              textAlign: TextAlign.right,
+                              maxLines: 1,
+                              overflow: TextOverflow.clip,
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(
+                                    fontSize: 14,
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.onSurfaceVariant,
+                                  ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                        ],
+                        SizedBox(width: 50, height: 50, child: _buildCover()),
+                      ],
+                    ),
                   ),
                   title: Text(
                     widget.song.title,
