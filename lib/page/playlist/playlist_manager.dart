@@ -12,6 +12,7 @@ class PlaylistManager {
   static const String _allSongsOrderFileName = 'all_songs_order.json';
   static const String _artistSortOrderFileName = 'artist_sort_order.json';
   static const String _albumSortOrderFileName = 'album_sort_order.json';
+  static const String _albumSortCriterionFileName = 'album_sort_criterion.json';
   static const String _genreSortOrderFileName = 'genre_sort_order.json';
   static const String _songMetadataCacheFileName = 'song_metadata_cache.json';
   static const String _migrationFlagKey = 'data_migrated_to_app_support';
@@ -313,6 +314,11 @@ class PlaylistManager {
     return File(p.join(path, _albumSortOrderFileName));
   }
 
+  Future<File> _getAlbumSortCriterionFile() async {
+    final dir = await _resolveLocalPath();
+    return File('$dir/$_albumSortCriterionFileName');
+  }
+
   // 获取流派排序文件的路径
   Future<File> _getGenreSortOrderFile() async {
     final path = await _getLocalPath();
@@ -370,6 +376,29 @@ class PlaylistManager {
       await file.writeAsString(jsonEncode(orders));
     } catch (e) {
       // print('保存专辑排序失败: $e');
+    }
+  }
+
+  Future<Map<String, String>> loadAlbumSortCriteria() async {
+    try {
+      final file = await _getAlbumSortCriterionFile();
+      if (await file.exists()) {
+        final contents = await file.readAsString();
+        final json = jsonDecode(contents) as Map<String, dynamic>;
+        return json.map((key, value) => MapEntry(key, value.toString()));
+      }
+    } catch (e) {
+      // print('加载专辑排序准则失败: $e');
+    }
+    return {};
+  }
+
+  Future<void> saveAlbumSortCriteria(Map<String, String> criteria) async {
+    try {
+      final file = await _getAlbumSortCriterionFile();
+      await file.writeAsString(jsonEncode(criteria));
+    } catch (e) {
+      // print('保存专辑排序准则失败: $e');
     }
   }
 

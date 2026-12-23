@@ -382,6 +382,18 @@ class PlaylistContentNotifier extends ChangeNotifier {
   String get activeDetailTitle => _activeDetailTitle;
   List<Song> get activeSongList => _activeSongList;
 
+  SortCriterion? albumSortCriterionOf(String album) {
+    final name = _albumSortCriterionNames[album];
+    if (name == null) return null;
+    for (final c in SortCriterion.values) {
+      if (c.name == name) return c;
+    }
+    return null;
+  }
+
+  int? trackNumberOf(String filePath) =>
+      _songMetadataCache[_normalizePath(filePath)]?.trackNumber;
+
   // --- 专辑/歌手筛选与视图模式状态（仅保存在 Notifier 内存中，不持久化）---
   bool _hideSingleSongAlbums = false;
   bool _hideSingleSongArtists = false;
@@ -483,6 +495,9 @@ class PlaylistContentNotifier extends ChangeNotifier {
   Map<String, List<String>> _albumSortOrders = {};
   Map<String, List<String>> _genreSortOrders = {};
 
+  /// 专辑当前排序准则。键 = 专辑名，值 = 准则名（SortCriterion.name）。
+  Map<String, String> _albumSortCriterionNames = {};
+
   // 播放队列相关
   List<Song>? _currentPlayingQueue; // 独立的播放队列，基于当前播放列表
   List<String>? _currentPlayingQueueFilePaths; // 对应的文件路径列表
@@ -569,6 +584,7 @@ class PlaylistContentNotifier extends ChangeNotifier {
     // 先加载歌手、专辑和流派排序，避免初始化过程中被覆盖
     _artistSortOrders = await _playlistManager.loadArtistSortOrders();
     _albumSortOrders = await _playlistManager.loadAlbumSortOrders();
+    _albumSortCriterionNames = await _playlistManager.loadAlbumSortCriteria();
     _genreSortOrders = await _playlistManager.loadGenreSortOrders();
     await _loadSongMetadataCache();
 
@@ -1132,7 +1148,7 @@ class PlaylistContentNotifier extends ChangeNotifier {
           needLyrics: false,
           needAudioProps: true,
           needExtraTags: true,
-          needTrackNumber: false,
+          needTrackNumber: true,
         ),
       );
       final stat = await file.stat();
@@ -1162,6 +1178,7 @@ class PlaylistContentNotifier extends ChangeNotifier {
         genre: genre,
         year: year,
         extraTagsVersion: SongMetadataCacheEntry.currentExtraTagsVersion,
+        trackNumber: metadata.trackNumber,
       );
       _scheduleMetadataCacheSave();
     } catch (e) {
@@ -1176,7 +1193,9 @@ class PlaylistContentNotifier extends ChangeNotifier {
       albumArt: null,
       duration: duration,
       genre: _normalizeGenre(_songMetadataCache[cacheKey]?.genre),
-      year: LibraryGroupSorter.normalizeYear(_songMetadataCache[cacheKey]?.year),
+      year: LibraryGroupSorter.normalizeYear(
+        _songMetadataCache[cacheKey]?.year,
+      ),
     );
   }
 
@@ -1479,16 +1498,29 @@ class PlaylistContentNotifier extends ChangeNotifier {
             ? metadata.album!
             : '未知专辑';
 
-        final entry = SongMetadataCacheEntry(
-          title: title,
-          artist: artist,
-          album: album,
-          durationMs: metadata.durationMs?.toInt(),
-          modifiedMs: modifiedMs,
-          genre: _normalizeGenre(metadata.genre),
-          year: LibraryGroupSorter.normalizeYear(metadata.year),
-          extraTagsVersion: SongMetadataCacheEntry.currentExtraTagsVersion,
-        );
+        final entry = cached != null
+            ? cached.copyWith(
+                title: title,
+                artist: artist,
+                album: album,
+                durationMs: metadata.durationMs?.toInt(),
+                modifiedMs: modifiedMs,
+                genre: _normalizeGenre(metadata.genre),
+                year: LibraryGroupSorter.normalizeYear(metadata.year),
+                extraTagsVersion:
+                    SongMetadataCacheEntry.currentExtraTagsVersion,
+              )
+            : SongMetadataCacheEntry(
+                title: title,
+                artist: artist,
+                album: album,
+                durationMs: metadata.durationMs?.toInt(),
+                modifiedMs: modifiedMs,
+                genre: _normalizeGenre(metadata.genre),
+                year: LibraryGroupSorter.normalizeYear(metadata.year),
+                extraTagsVersion:
+                    SongMetadataCacheEntry.currentExtraTagsVersion,
+              );
 
         _songMetadataCache[cacheKey] = entry;
         _scheduleMetadataCacheSave();
@@ -1606,11 +1638,7 @@ class PlaylistContentNotifier extends ChangeNotifier {
                     SongMetadataCacheEntry.currentExtraTagsVersion,
               );
             } else {
-              _songMetadataCache[cacheKey] = SongMetadataCacheEntry(
-                title: previous.title,
-                artist: previous.artist,
-                album: previous.album,
-                durationMs: previous.durationMs,
+              _songMetadataCache[cacheKey] = previous.copyWith(
                 // 不在这里更新修改时间：文件若已变化，交给后台元数据校验去完整刷新
                 modifiedMs: previous.modifiedMs,
                 // 读取失败时保留已有标签，避免因为一次 IO 失败把标签清空
@@ -4380,9 +4408,16 @@ class PlaylistContentNotifier extends ChangeNotifier {
       final sortableList = <Map<String, dynamic>>[];
       for (final path in paths) {
         final audioInfo = await _readTrackNumberForSort(path);
-        final trackNumber = audioInfo?.trackNumber ?? 9999; // 没有音轨号的排到最后
-        sortableList.add({'path': path, 'trackNumber': trackNumber});
+        final int? rawTrack = audioInfo?.trackNumber;
+        final String key = _normalizePath(path);
+        final existing = _songMetadataCache[key];
+        if (existing != null && rawTrack != null) {
+          _songMetadataCache[key] = existing.copyWith(trackNumber: rawTrack);
+        }
+        // 没有音轨号的排到最后
+        sortableList.add({'path': path, 'trackNumber': rawTrack ?? 9999});
       }
+      _scheduleMetadataCacheSave();
 
       sortableList.sort((a, b) {
         final trackNumberA = a['trackNumber'] as int;
@@ -4913,6 +4948,49 @@ class PlaylistContentNotifier extends ChangeNotifier {
     return newPaths.length;
   }
 
+  /// 从指定歌单移除歌曲路径（按 id 定位），不动其他歌单、不停止播放、不弹通知。
+  Future<void> removeSongFromPlaylistById(
+    String playlistId,
+    String filePath,
+  ) async {
+    final index = _playlists.indexWhere((p) => p.id == playlistId);
+    if (index < 0) return;
+
+    final targetPlaylist = _playlists[index];
+    final key = p.normalize(filePath).toLowerCase();
+
+    targetPlaylist.songFilePaths.removeWhere(
+      (fp) => p.normalize(fp).toLowerCase() == key,
+    );
+    targetPlaylist.songs?.removeWhere(
+      (s) => p.normalize(s.filePath).toLowerCase() == key,
+    );
+
+    await _savePlaylists();
+    notifyListeners();
+  }
+
+  /// 静默创建手动歌单：不切换选中歌单、不加载歌曲、不弹通知。
+  /// 返回新歌单 id；名称为空、重名或落盘异常时返回 null。
+  Future<String?> createPlaylistSilently(String name) async {
+    final trimmedName = name.trim();
+    if (trimmedName.isEmpty) return null;
+    if (_playlists.any((p) => p.name == trimmedName)) return null;
+
+    final playlist = Playlist(name: trimmedName);
+    _playlists.add(playlist);
+
+    try {
+      await _savePlaylists();
+    } catch (_) {
+      _playlists.remove(playlist);
+      return null;
+    }
+
+    notifyListeners();
+    return playlist.id;
+  }
+
   /// 切换当前播放歌曲的收藏状态（收藏歌单 = isDefault 歌单）
   Future<void> toggleFavoriteCurrentSong() async {
     final song = _currentSong;
@@ -5211,8 +5289,10 @@ class PlaylistContentNotifier extends ChangeNotifier {
     } else if (_currentDetailViewContext == DetailViewContext.album) {
       // 如果当前是专辑视图，更新专辑排序 Map
       _albumSortOrders[_activeDetailTitle] = sortedPaths;
+      _albumSortCriterionNames[_activeDetailTitle] = criterion.name;
 
       await _playlistManager.saveAlbumSortOrders(_albumSortOrders);
+      await _playlistManager.saveAlbumSortCriteria(_albumSortCriterionNames);
     } else if (_currentDetailViewContext == DetailViewContext.genre) {
       // 如果当前是流派视图，更新流派排序 Map
       _genreSortOrders[_activeDetailTitle] = sortedPaths;
@@ -5489,7 +5569,9 @@ class PlaylistContentNotifier extends ChangeNotifier {
       await _playlistManager.saveArtistSortOrders(_artistSortOrders);
     } else if (_currentDetailViewContext == DetailViewContext.album) {
       _albumSortOrders[_activeDetailTitle] = newPathOrder;
+      _albumSortCriterionNames.remove(_activeDetailTitle);
       await _playlistManager.saveAlbumSortOrders(_albumSortOrders);
+      await _playlistManager.saveAlbumSortCriteria(_albumSortCriterionNames);
     } else if (_currentDetailViewContext == DetailViewContext.genre) {
       _genreSortOrders[_activeDetailTitle] = newPathOrder;
       await _playlistManager.saveGenreSortOrders(_genreSortOrders);

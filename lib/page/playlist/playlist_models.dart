@@ -76,7 +76,9 @@ class Song {
       artist: json['artist'],
       filePath: json['filePath'],
       genre: json['genre'] as String?,
-      year: rawYear is int ? rawYear : (rawYear is num ? rawYear.toInt() : null),
+      year: rawYear is int
+          ? rawYear
+          : (rawYear is num ? rawYear.toInt() : null),
     );
   }
 }
@@ -96,6 +98,7 @@ class SongMetadataCacheEntry {
   final String? genre;
   final int? year;
   final int extraTagsVersion;
+  final int? trackNumber;
 
   bool get hasGenreTag => extraTagsVersion >= 1;
   bool get hasYearTag => extraTagsVersion >= 2;
@@ -110,6 +113,7 @@ class SongMetadataCacheEntry {
     this.genre,
     this.year,
     this.extraTagsVersion = 0,
+    this.trackNumber,
   });
 
   Map<String, dynamic> toJson() {
@@ -122,6 +126,7 @@ class SongMetadataCacheEntry {
       'genre': genre,
       'year': year,
       'extraTagsVersion': extraTagsVersion,
+      'trackNumber': trackNumber,
       // 保留旧字段，避免回退版本时无法识别已读流派
       'extraTagsLoaded': hasGenreTag,
     };
@@ -136,6 +141,10 @@ class SongMetadataCacheEntry {
     final int? parsedYear = rawYear is int
         ? rawYear
         : (rawYear is num ? rawYear.toInt() : null);
+    final rawTrack = json['trackNumber'];
+    final int? parsedTrack = rawTrack is int
+        ? rawTrack
+        : (rawTrack is num ? rawTrack.toInt() : null);
 
     return SongMetadataCacheEntry(
       title: json['title'] ?? '',
@@ -146,6 +155,31 @@ class SongMetadataCacheEntry {
       genre: json['genre'] as String?,
       year: parsedYear,
       extraTagsVersion: version,
+      trackNumber: parsedTrack,
+    );
+  }
+
+  SongMetadataCacheEntry copyWith({
+    String? title,
+    String? artist,
+    String? album,
+    int? durationMs,
+    int? modifiedMs,
+    String? genre,
+    int? year,
+    int? extraTagsVersion,
+    int? trackNumber,
+  }) {
+    return SongMetadataCacheEntry(
+      title: title ?? this.title,
+      artist: artist ?? this.artist,
+      album: album ?? this.album,
+      durationMs: durationMs ?? this.durationMs,
+      modifiedMs: modifiedMs ?? this.modifiedMs,
+      genre: genre ?? this.genre,
+      year: year ?? this.year,
+      extraTagsVersion: extraTagsVersion ?? this.extraTagsVersion,
+      trackNumber: trackNumber ?? this.trackNumber,
     );
   }
 }
