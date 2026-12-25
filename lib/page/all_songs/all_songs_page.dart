@@ -9,6 +9,7 @@ import '../playlist/playlist_models.dart';
 import '../../services/notification_service.dart';
 import '../setting/settings_provider.dart';
 import '../../widgets/custom_background_layer.dart';
+import '../../widgets/song_context_menu.dart';
 
 class AllSongsPage extends StatefulWidget {
   const AllSongsPage({super.key});
@@ -167,26 +168,37 @@ class _AllSongsPageState extends State<AllSongsPage> {
                                     itemCount: songs.length,
                                     itemBuilder: (context, index) {
                                       final song = songs[index];
-                                      return SongTileWidget(
+                                      return GestureDetector(
                                         key: ValueKey(song.filePath),
-                                        song: song,
-                                        index: index,
-                                        contextPlaylist:
-                                            notifier.allSongsVirtualPlaylist,
-                                        enableContextMenu: false,
-                                        onTap: () {
-                                          if (notifier.isSearching) {
-                                            // 搜索模式下使用当前渲染列表快照，避免索引错位
-                                            notifier.playFromDynamicList(
-                                              List<Song>.from(songs),
-                                              index,
-                                            );
-                                          } else {
-                                            notifier.playSongFromAllSongs(
-                                              index,
-                                            );
-                                          }
+                                        onSecondaryTapDown: (details) {
+                                          showSongContextMenu(
+                                            context,
+                                            position: details.globalPosition,
+                                            song: song,
+                                            showRemoveAction: false,
+                                            onRemove: null,
+                                          );
                                         },
+                                        child: SongTileWidget(
+                                          song: song,
+                                          index: index,
+                                          contextPlaylist:
+                                              notifier.allSongsVirtualPlaylist,
+                                          enableContextMenu: false,
+                                          onTap: () {
+                                            if (notifier.isSearching) {
+                                              // 搜索模式下使用当前渲染列表快照，避免索引错位
+                                              notifier.playFromDynamicList(
+                                                List<Song>.from(songs),
+                                                index,
+                                              );
+                                            } else {
+                                              notifier.playSongFromAllSongs(
+                                                index,
+                                              );
+                                            }
+                                          },
+                                        ),
                                       );
                                     },
                                     onReorderItem: (oldIndex, newIndex) {

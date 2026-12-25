@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
@@ -12,11 +11,11 @@ import 'playlist_content_notifier.dart';
 import 'playlist_models.dart';
 import '../../widgets/sort_dialog.dart';
 import '../setting/settings_provider.dart';
-import '../../layout/navigation_notifier.dart';
 import '../../services/notification_service.dart';
 import '../../widgets/custom_background_layer.dart';
 import '../../widgets/locate_playing_song_button.dart';
 import '../../widgets/song_cover.dart';
+import '../../widgets/song_context_menu.dart';
 import '../../utils/scroll_to_index.dart';
 
 enum ManagementMode { manual, folder }
@@ -1946,397 +1945,34 @@ class _SongTileWidgetState extends State<SongTileWidget>
     );
   }
 
-  void _showSongContextMenu(
-    Offset position,
-    PlaylistContentNotifier playlistNotifier,
-  ) async {
-    final notifier = context.read<PlaylistContentNotifier>();
-    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
-    final colorScheme = Theme.of(context).colorScheme;
-    final iconColor = colorScheme.primary.withValues(alpha: 0.8);
+  /// 从当前上下文移除歌曲：全部歌曲虚拟歌单下从所有歌单移除，否则从当前歌单移除
+  void _handleRemoveSong(PlaylistContentNotifier notifier) async {
+    // 判断当前 widget 是在哪个上下文中
+    final isAllSongsContext =
+        widget.contextPlaylist.id == notifier.allSongsVirtualPlaylist.id;
 
-    final isFolderBasedPlaylist =
-        notifier.playlists.isNotEmpty &&
-            notifier.selectedIndex >= 0 &&
-            notifier.selectedIndex < notifier.playlists.length
-        ? notifier.playlists[notifier.selectedIndex].isFolderBased
-        : false;
-
-    final individualArtists = notifier.getIndividualArtists(widget.song.artist);
-
-    final result = await showMenu<String>(
-      context: context,
-      elevation: 6,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      position: RelativeRect.fromLTRB(
-        position.dx,
-        position.dy,
-        overlay.size.width - position.dx,
-        overlay.size.height - position.dy,
-      ),
-      items: <PopupMenuEntry<String>>[
-        PopupMenuItem<String>(
-          enabled: false,
-          padding: EdgeInsets.zero,
-          height: 48,
-          child: Container(
-            decoration: BoxDecoration(
-              color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(12),
-              ),
-            ),
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: [
-                // IconButton(
-                //   tooltip: '置于顶部',
-                //   icon: Icon(Icons.arrow_circle_up_rounded, color: iconColor),
-                //   onPressed: () => Navigator.pop(context, 'moveToTop'),
-                // ),
-                IconButton(
-                  tooltip: '添加到播放队列',
-                  icon: Icon(
-                    Icons.playlist_add_circle_outlined,
-                    color: iconColor,
-                  ),
-                  onPressed: () => Navigator.pop(context, 'addToQueue'),
-                ),
-                IconButton(
-                  tooltip: '作为下一首播放',
-                  icon: Icon(
-                    Icons.play_circle_outline_outlined,
-                    color: iconColor,
-                  ),
-                  onPressed: () => Navigator.pop(context, 'nextSong'),
-                ),
-                IconButton(
-                  tooltip: '显示文件',
-                  icon: Icon(Icons.folder_outlined, color: iconColor),
-                  onPressed: () => Navigator.pop(context, 'showInExplorer'),
-                ),
-                // 添加到歌单按钮
-                IconButton(
-                  tooltip: '添加到歌单',
-                  icon: Icon(Icons.playlist_add, color: iconColor),
-                  onPressed: () => Navigator.pop(context, 'addToPlaylist'),
-                ),
-                if (!isFolderBasedPlaylist)
-                  IconButton(
-                    tooltip: '移除歌曲',
-                    icon: Icon(
-                      Icons.delete_outline_outlined,
-                      color: colorScheme.error.withValues(alpha: 0.8),
-                    ),
-                    onPressed: () => Navigator.pop(context, 'deleteSong'),
-                  ),
-              ],
-            ),
-          ),
-        ),
-
-        PopupMenuItem<String>(
-          value: 'goToSongDetails',
-          height: 44,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Row(
-            children: [
-              Icon(Icons.info_outline, size: 20, color: iconColor),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  '查看歌曲详情',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 14, color: colorScheme.onSurface),
-                ),
-              ),
-            ],
-          ),
-        ),
-
-        PopupMenuItem<String>(
-          value: 'goToAlbum',
-          height: 44,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Row(
-            children: [
-              Icon(Icons.album_outlined, size: 20, color: iconColor),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  '转到专辑: ${widget.song.album}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 14, color: colorScheme.onSurface),
-                ),
-              ),
-            ],
-          ),
-        ),
-
-        if (individualArtists.length == 1)
-          PopupMenuItem<String>(
-            value: 'goToArtist_${individualArtists[0]}',
-            height: 44,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(
-              children: [
-                Icon(Icons.person_outline, size: 20, color: iconColor),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    '转到歌手: ${individualArtists[0]}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: colorScheme.onSurface,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          )
-        else
-          PopupMenuItem<String>(
-            enabled: false,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(top: 4.0),
-                  child: Icon(Icons.person_outline, size: 20, color: iconColor),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: individualArtists
-                        .map(
-                          (artist) => InkWell(
-                            borderRadius: BorderRadius.circular(16),
-                            mouseCursor: SystemMouseCursors.click,
-                            onTap: () =>
-                                Navigator.pop(context, 'goToArtist_$artist'),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 6,
-                              ),
-                              decoration: BoxDecoration(
-                                color: colorScheme.primaryContainer.withValues(
-                                  alpha: 0.4,
-                                ),
-                                borderRadius: BorderRadius.circular(16),
-                                border: Border.all(
-                                  color: colorScheme.primary.withValues(
-                                    alpha: 0.2,
-                                  ),
-                                ),
-                              ),
-                              child: Text(
-                                artist,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  color: colorScheme.onPrimaryContainer,
-                                ),
-                              ),
-                            ),
-                          ),
-                        )
-                        .toList(),
-                  ),
-                ),
-              ],
-            ),
-          ),
-      ],
-    );
-
-    if (!mounted || result == null) return;
-
-    // if (result == 'moveToTop') {
-    //   final isAllSongsContext =
-    //       widget.contextPlaylist.id == notifier.allSongsVirtualPlaylist.id;
-    //   // 根据页面判断调用哪个方法
-    //   if (isAllSongsContext) {
-    //     await notifier.moveSongToTopInAllSongs(widget.index);
-    //   } else {
-    //     await notifier.moveSongToTop(widget.index);
-    //   }
-    // } else
-    if (result == 'addToQueue') {
-      // 添加到播放队列
-      await notifier.addToPlayingQueue(widget.song);
-    } else if (result == 'nextSong') {
-      // 作为下一首播放
-      await notifier.addToPlayingQueueNext(widget.song);
-    } else if (result == 'deleteSong') {
-      // 判断当前 widget 是在哪个上下文中
-      final isAllSongsContext =
-          widget.contextPlaylist.id == notifier.allSongsVirtualPlaylist.id;
-
-      if (isAllSongsContext) {
-        // 如果在全部歌曲页面，就从所有歌单中删除
-        await notifier.removeSongFromAllPlaylists(
-          widget.song.filePath,
-          songTitle: widget.song.title,
+    if (isAllSongsContext) {
+      // 如果在全部歌曲页面，就从所有歌单中删除
+      await notifier.removeSongFromAllPlaylists(
+        widget.song.filePath,
+        songTitle: widget.song.title,
+      );
+    } else {
+      // 如果在具体的歌单页面，只从当前歌单删除
+      // 检查是否在搜索模式下
+      if (notifier.isSearching) {
+        // 在搜索模式下，需要根据歌曲路径找到它在原始列表中的索引
+        final actualIndex = notifier.currentPlaylistSongs.indexWhere(
+          (song) => song.filePath == widget.song.filePath,
         );
+        if (actualIndex != -1) {
+          await notifier.removeSongFromCurrentPlaylist(actualIndex);
+        }
       } else {
-        // 如果在具体的歌单页面，只从当前歌单删除
-        // 检查是否在搜索模式下
-        if (notifier.isSearching) {
-          // 在搜索模式下，需要根据歌曲路径找到它在原始列表中的索引
-          final actualIndex = notifier.currentPlaylistSongs.indexWhere(
-            (song) => song.filePath == widget.song.filePath,
-          );
-          if (actualIndex != -1) {
-            await notifier.removeSongFromCurrentPlaylist(actualIndex);
-          }
-        } else {
-          // 非搜索模式下，直接使用widget.index
-          await notifier.removeSongFromCurrentPlaylist(widget.index);
-        }
+        // 非搜索模式下，直接使用widget.index
+        await notifier.removeSongFromCurrentPlaylist(widget.index);
       }
-
-      // messenger.showSnackBar(SnackBar(content: Text('已删除歌曲：$songTitle')));
-    } else if (result == 'showInExplorer') {
-      try {
-        final directory = File(widget.song.filePath).parent.path;
-
-        if (Platform.isWindows) {
-          await Process.run('explorer', ['/select,', widget.song.filePath]);
-        } else if (Platform.isMacOS) {
-          // 对于MacOS的支持
-          await Process.run('open', ['-R', widget.song.filePath]);
-        } else if (Platform.isLinux) {
-          await Process.run('xdg-open', [directory]);
-        }
-      } catch (e) {
-        if (mounted) {
-          context.read<NotificationService>().error('打开文件位置失败');
-        }
-      }
-    } else if (result == 'goToSongDetails') {
-      final settings = context.read<SettingsProvider>();
-      if (settings.hiddenPages.contains('歌曲详情信息')) {
-        context.read<NotificationService>().info('歌曲详情页已被隐藏，无法跳转');
-        return;
-      }
-      notifier.setViewingSong(widget.song);
-      if (context.mounted) {
-        context.read<NavigationNotifier>().pushRoute('/song_details');
-      }
-    } else if (result == 'goToAlbum') {
-      final settings = context.read<SettingsProvider>();
-      if (settings.hiddenPages.contains('专辑')) {
-        context.read<NotificationService>().info('专辑页已被隐藏，无法跳转');
-        return;
-      }
-      notifier.setActiveAlbumView(widget.song.album);
-      if (context.mounted) {
-        context.read<NavigationNotifier>().pushRoute('/albums');
-      }
-    } else if (result.startsWith('goToArtist_')) {
-      final settings = context.read<SettingsProvider>();
-      if (settings.hiddenPages.contains('歌手')) {
-        context.read<NotificationService>().info('歌手页已被隐藏，无法跳转');
-        return;
-      }
-      final artist = result.substring('goToArtist_'.length);
-      notifier.setActiveArtistView(artist);
-      if (context.mounted) {
-        context.read<NavigationNotifier>().pushRoute('/artists');
-      }
-      // 添加到歌单：弹出歌单选择对话框，用户选择目标歌单后调用 addSongsToPlaylistById
-    } else if (result == 'addToPlaylist') {
-      _showSelectPlaylistDialog(context, notifier, [widget.song.filePath]);
     }
-  }
-
-  /// 弹出歌单选择对话框，将指定歌曲路径添加到用户选择的歌单中。
-  ///
-  /// [songPaths] 是要添加的歌曲文件路径列表，支持单曲或多曲。
-  /// 会排除当前所在歌单和基于文件夹的歌单
-  void _showSelectPlaylistDialog(
-    BuildContext context,
-    PlaylistContentNotifier notifier,
-    List<String> songPaths,
-  ) {
-    showDialog(
-      context: context,
-      builder: (BuildContext dialogContext) {
-        return AlertDialog(
-          title: const Text('添加到歌单'),
-          content: Selector<PlaylistContentNotifier, List<Playlist>>(
-            selector: (context, notifier) => notifier.playlists,
-            builder: (context, playlists, _) {
-              final scrollController = ScrollController();
-              final currentPlaylistIndex = notifier.selectedIndex;
-              final currentPlaylist = currentPlaylistIndex >= 0
-                  ? playlists[currentPlaylistIndex]
-                  : null;
-
-              // 过滤出可选的目标歌单：排除当前歌单和文件夹歌单
-              final targetPlaylists = playlists.where((playlist) {
-                return playlist != currentPlaylist && !playlist.isFolderBased;
-              }).toList();
-
-              if (targetPlaylists.isEmpty) {
-                return const Text('没有可添加的歌单');
-              }
-
-              return Container(
-                width: 300,
-                constraints: const BoxConstraints(maxHeight: 300),
-                child: Scrollbar(
-                  controller: scrollController,
-                  child: ListView.builder(
-                    shrinkWrap: true,
-                    controller: scrollController,
-                    itemCount: targetPlaylists.length,
-                    itemBuilder: (context, index) {
-                      final playlist = targetPlaylists[index];
-                      return ListTile(
-                        title: Text(playlist.name),
-                        onTap: () async {
-                          // 调用 API 添加歌曲到目标歌单，返回实际新增数量
-                          final addedCount = await notifier
-                              .addSongsToPlaylistById(playlist.id, songPaths);
-                          if (dialogContext.mounted) {
-                            Navigator.of(dialogContext).pop();
-                            // 根据返回值给出不同提示
-                            if (addedCount > 0) {
-                              dialogContext.read<NotificationService>().info(
-                                '已添加到歌单「${playlist.name}」',
-                              );
-                            } else {
-                              dialogContext.read<NotificationService>().info(
-                                '歌曲已存在于歌单「${playlist.name}」',
-                              );
-                            }
-                          }
-                        },
-                      );
-                    },
-                  ),
-                ),
-              );
-            },
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('取消'),
-            ),
-          ],
-        );
-      },
-    );
   }
 
   @override
@@ -2379,12 +2015,18 @@ class _SongTileWidgetState extends State<SongTileWidget>
           index: widget.index,
           child: InkWell(
             onTap: widget.onTap,
-            onSecondaryTapDown: (details) {
-              // 根据 enableContextMenu 参数决定是否显示右键菜单
-              if (widget.enableContextMenu) {
-                _showSongContextMenu(details.globalPosition, notifier);
-              }
-            },
+            // 根据 enableContextMenu 参数决定是否注册右键菜单手势
+            onSecondaryTapDown: widget.enableContextMenu
+                ? (details) {
+                    showSongContextMenu(
+                      context,
+                      position: details.globalPosition,
+                      song: widget.song,
+                      showRemoveAction: true,
+                      onRemove: () => _handleRemoveSong(notifier),
+                    );
+                  }
+                : null,
             borderRadius: BorderRadius.circular(8),
 
             child: AnimatedContainer(
