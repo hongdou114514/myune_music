@@ -3682,6 +3682,22 @@ class PlaylistContentNotifier extends ChangeNotifier {
         _playingPlaylist!.songFilePaths,
       );
       _currentQueueIndex = _playingSongIndex;
+
+      // 优先用当前播放歌曲路径精确定位，避免歌单删歌后 _playingSongIndex 失配
+      final currentPath = _currentSong?.filePath;
+      if (currentPath != null) {
+        final located = _currentPlayingQueueFilePaths!.indexOf(currentPath);
+        if (located >= 0) {
+          _currentQueueIndex = located;
+        }
+      }
+
+      if (_currentPlayingQueue!.isEmpty) {
+        _currentQueueIndex = -1;
+      } else if (_currentQueueIndex < 0 ||
+          _currentQueueIndex >= _currentPlayingQueue!.length) {
+        _currentQueueIndex = 0;
+      }
       _isUsingQueue = true;
     }
   }
@@ -3834,6 +3850,7 @@ class PlaylistContentNotifier extends ChangeNotifier {
     if (!_isUsingQueue || _currentPlayingQueue == null) {
       _initQueueFromCurrentPlaylist();
     }
+    if (_currentPlayingQueue == null) return;
 
     final queue = _currentPlayingQueue;
     final queuePaths = _currentPlayingQueueFilePaths;
@@ -3897,6 +3914,7 @@ class PlaylistContentNotifier extends ChangeNotifier {
     if (!_isUsingQueue || _currentPlayingQueue == null) {
       _initQueueFromCurrentPlaylist();
     }
+    if (_currentPlayingQueue == null) return;
 
     final queue = _currentPlayingQueue;
     final queuePaths = _currentPlayingQueueFilePaths;
@@ -4224,6 +4242,8 @@ class PlaylistContentNotifier extends ChangeNotifier {
 
   // 保存播放状态
   Future<void> savePlaybackState() async {
+    // 队列模式下不写盘，避免冻结的 _playingSongIndex 越界时误清已保存状态
+    if (_isUsingQueue) return;
     // 只有在有播放列表和当前歌曲索引有效时才保存
     if (_playingPlaylist != null &&
         _playingSongIndex >= 0 &&
@@ -5461,6 +5481,11 @@ class PlaylistContentNotifier extends ChangeNotifier {
       return;
     }
 
+    _isUsingQueue = false;
+    _currentPlayingQueue = null;
+    _currentPlayingQueueFilePaths = null;
+    _currentQueueIndex = -1;
+
     final dynamicPlaylist = Playlist(
       // 使用时间戳确保ID的唯一性，避免与现有歌单冲突
       id: 'dynamic-playlist-${DateTime.now().millisecondsSinceEpoch}',
@@ -5797,6 +5822,11 @@ class PlaylistContentNotifier extends ChangeNotifier {
     if (index < 0 || index >= _allSongs.length) {
       return;
     }
+
+    _isUsingQueue = false;
+    _currentPlayingQueue = null;
+    _currentPlayingQueueFilePaths = null;
+    _currentQueueIndex = -1;
 
     // 设置播放上下文为虚拟歌单
     _playingPlaylist = _allSongsVirtualPlaylist;
