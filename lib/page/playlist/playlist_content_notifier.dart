@@ -3828,6 +3828,110 @@ class PlaylistContentNotifier extends ChangeNotifier {
     notifyListeners();
   }
 
+  // 从播放队列中删除指定索引的歌曲（供队列抽屉侧滑删除使用）
+  Future<void> removeFromQueueAt(int index) async {
+    // 歌单播放模式下先把当前播放列表转为独立队列，避免删除动作改到歌单本身的数据
+    if (!_isUsingQueue || _currentPlayingQueue == null) {
+      _initQueueFromCurrentPlaylist();
+    }
+
+    final queue = _currentPlayingQueue;
+    final queuePaths = _currentPlayingQueueFilePaths;
+    if (!_isUsingQueue || queue == null || queuePaths == null) return;
+    if (index < 0 || index >= queue.length) return;
+
+    final oldLength = queue.length;
+    final newLength = oldLength - 1;
+    // 随机索引表长度与操作前队列长度不一致时，删除后直接重新生成（与 _playNextLogic 的兜底一致）
+    final bool shuffleTableValid = _shuffledIndices.length == oldLength;
+
+    // 成对删除歌曲对象与文件路径
+    queue.removeAt(index);
+    queuePaths.removeAt(index);
+
+    // 同步随机索引表：移除被删下标，并把所有大于被删下标的元素减 1
+    if (!shuffleTableValid) {
+      _generateShuffledIndices(count: newLength);
+    } else {
+      _shuffledIndices.remove(index);
+      for (int i = 0; i < _shuffledIndices.length; i++) {
+        if (_shuffledIndices[i] > index) {
+          _shuffledIndices[i]--;
+        }
+      }
+    }
+
+    if (newLength == 0) {
+      // 队列删空：停止播放
+      _currentQueueIndex = -1;
+      await stop();
+      notifyListeners();
+      return;
+    }
+
+    if (index < _currentQueueIndex) {
+      // 被删项在当前播放项之前，当前播放项下标前移
+      _currentQueueIndex--;
+      _refreshGaplessNext();
+    } else if (index == _currentQueueIndex) {
+      // 删除的是当前播放项
+      if (index < newLength) {
+        // 后面的项补位到 index，保持 _currentQueueIndex 不变直接起播，
+        // 不调用 playNext()，避免跳过原 index+2 项
+        await _startPlaybackNow();
+      } else {
+        // 删除的是队尾当前项：按既有循环策略回到 0 重新起播
+        _currentQueueIndex = 0;
+        await _startPlaybackNow();
+      }
+    } else {
+      // 被删项在当前播放项之后，当前播放项不受影响
+      _refreshGaplessNext();
+    }
+
+    notifyListeners();
+  }
+
+  // 向播放队列指定索引插入歌曲（供撤销队列删除使用）
+  Future<void> insertIntoQueueAt(int index, Song song) async {
+    if (!_isUsingQueue || _currentPlayingQueue == null) {
+      _initQueueFromCurrentPlaylist();
+    }
+
+    final queue = _currentPlayingQueue;
+    final queuePaths = _currentPlayingQueueFilePaths;
+    if (!_isUsingQueue || queue == null || queuePaths == null) return;
+
+    final oldLength = queue.length;
+    final insertIndex = index < 0 ? 0 : (index > oldLength ? oldLength : index);
+    // 随机索引表长度与操作前队列长度不一致时，插入后直接重新生成
+    final bool shuffleTableValid = _shuffledIndices.length == oldLength;
+
+    // 成对插入歌曲对象与文件路径
+    queue.insert(insertIndex, song);
+    queuePaths.insert(insertIndex, song.filePath);
+
+    // 同步随机索引表：所有 >= 插入位置的元素加 1，并为新元素分配一个映射位置
+    if (!shuffleTableValid) {
+      _generateShuffledIndices(count: queue.length);
+    } else {
+      for (int i = 0; i < _shuffledIndices.length; i++) {
+        if (_shuffledIndices[i] >= insertIndex) {
+          _shuffledIndices[i]++;
+        }
+      }
+      _shuffledIndices.add(insertIndex);
+    }
+
+    // 插入位置在当前播放项之前或就是当前播放项位置时，当前播放项下标后移
+    if (insertIndex <= _currentQueueIndex) {
+      _currentQueueIndex++;
+    }
+
+    _refreshGaplessNext();
+    notifyListeners();
+  }
+
   // --- 歌曲播放 ---
 
   // 播放指定索引的歌曲
